@@ -1,0 +1,19 @@
+{
+  "name": "@bobgrow/ghl-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP server for GHL API with automatic token refresh",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node src/test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4",
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "^3.23.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

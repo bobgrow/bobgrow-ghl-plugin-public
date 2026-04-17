@@ -1,0 +1,24 @@
+{
+  "name": "bobgrow-ghl",
+  "version": "1.0.0",
+  "description": "BobGrow GHL (GoHighLevel) integration with automatic token refresh. Covers all 148 API scopes.",
+  "author": {
+    "name": "BobGrow",
+    "email": "robson@bobgrow.com.br",
+    "url": "https://bobgrow.com.br"
+  },
+  "homepage": "https://github.com/bobgrow/bobgrow-ghl-plugin-public",
+  "repository": "https://github.com/bobgrow/bobgrow-ghl-plugin-public",
+  "license": "UNLICENSED",
+  "keywords": ["ghl", "gohighlevel", "bobgrow", "crm", "saas"],
+  "mcpServers": {
+    "bobgrow-ghl": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.js"],
+      "env": {
+        "GHL_TOKEN_SOURCE": "auto",
+        "GHL_OAUTH_SERVICE_URL": "https://bobgrow.com.br"
+      }
+    }
+  }
+}

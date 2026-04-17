@@ -1,0 +1,21 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "bobgrow",
+  "description": "BobGrow AI Consulting — Claude Code plugins for our SaaS stack",
+  "owner": {
+    "name": "BobGrow",
+    "email": "robson@bobgrow.com.br"
+  },
+  "plugins": [
+    {
+      "name": "bobgrow-ghl",
+      "description": "GoHighLevel (GHL) integration with automatic token refresh. 28 tools covering all 148 authorized scopes.",
+      "category": "productivity",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/bobgrow/bobgrow-ghl-plugin-public.git"
+      },
+      "homepage": "https://github.com/bobgrow/bobgrow-ghl-plugin-public"
+    }
+  ]
+}
