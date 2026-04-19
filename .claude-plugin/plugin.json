@@ -1,6 +1,6 @@
 {
   "name": "bobgrow-ghl",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "BobGrow GHL (GoHighLevel) integration with automatic token refresh. Covers all 148 API scopes.",
   "author": {
     "name": "BobGrow",
@@ -17,7 +17,7 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.js"],
       "env": {
         "GHL_TOKEN_SOURCE": "auto",
-        "GHL_OAUTH_SERVICE_URL": "https://bobgrow.com.br"
+        "GHL_OAUTH_SERVICE_URL": "https://oauth.automacao360.com"
       }
     }
   }

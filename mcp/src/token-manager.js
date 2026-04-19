@@ -3,12 +3,13 @@
  * Handles GHL token lifecycle with automatic refresh.
  *
  * Token sources (tried in order):
- *   1. Local file (~/.bobgrow/ghl_tokens.json on Mac, /root/.openclaw/workspace/.bobgrow_mixed_tokens.json on server)
- *   2. Remote OAuth service (https://bobgrow.com.br/oauth/token/:tenant)
+ *   1. In-memory cache (if valid)
+ *   2. Local file (~/.bobgrow/ghl_tokens.json on Mac, /root/.openclaw/workspace/.bobgrow_mixed_tokens.json on server)
+ *   3. Remote OAuth service: POST /oauth/refresh/:tenant + GET /oauth/token/:tenant (https://oauth.automacao360.com)
  *
  * Refresh strategy:
- *   - Cached token valid (< 8h old) → return immediately
- *   - Cached token stale → call refresh-all endpoint, reload from file
+ *   - Cached token valid (< 7h old) → return immediately
+ *   - Stale → POST refresh on server, GET fresh token, persist to local disk
  *   - API returns 401 → force refresh, retry once
  */
 
@@ -16,9 +17,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-const TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8h — refresh before GHL's 24h expiry
+const TOKEN_TTL_MS = 7 * 60 * 60 * 1000; // 7h — refresh safely before GHL's 24h expiry; also matches server threshold
 const TENANT_ID = process.env.BOBGROW_TENANT || 'bobgrow';
-const OAUTH_SERVICE_URL = process.env.GHL_OAUTH_SERVICE_URL || 'https://bobgrow.com.br';
+const OAUTH_SERVICE_URL = process.env.GHL_OAUTH_SERVICE_URL || 'https://oauth.automacao360.com';
 
 // Token file locations, in priority order
 function getTokenPaths() {
@@ -76,31 +77,62 @@ class TokenManager {
   }
 
   /**
-   * Call the central OAuth service to trigger a refresh for this tenant.
-   * Returns true on success.
+   * Call the central OAuth service to refresh + fetch the fresh token.
+   * Also writes the token to the preferred local path so the next call can read from cache.
+   * Returns the fresh token object.
    */
   async _triggerRemoteRefresh() {
+    // Step 1: trigger refresh on the server
+    let refreshOk = false;
     try {
       const res = await fetch(`${OAUTH_SERVICE_URL}/oauth/refresh/${TENANT_ID}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
+      refreshOk = res.ok;
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(`Refresh endpoint returned ${res.status}: ${text}`);
+        // Try fallback refresh-all before giving up
+        const res2 = await fetch(`${OAUTH_SERVICE_URL}/oauth/refresh-all`, { method: 'POST' });
+        if (!res2.ok) {
+          throw new Error(`Refresh failed ${res.status}: ${text.slice(0, 200)}`);
+        }
+        refreshOk = true;
       }
-      return true;
     } catch (err) {
-      // Fallback: try refresh-all endpoint
-      try {
-        const res = await fetch(`${OAUTH_SERVICE_URL}/oauth/refresh-all`, {
-          method: 'POST',
-        });
-        if (!res.ok) throw new Error(`refresh-all failed: ${res.status}`);
-        return true;
-      } catch (e2) {
-        throw new Error(`Token refresh failed: ${err.message} (fallback also failed: ${e2.message})`);
-      }
+      throw new Error(`Could not contact OAuth service at ${OAUTH_SERVICE_URL}: ${err.message}`);
+    }
+
+    // Step 2: fetch the fresh token (server just wrote it to its own disk)
+    const res = await fetch(`${OAUTH_SERVICE_URL}/oauth/token/${TENANT_ID}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch fresh token: ${res.status}`);
+    }
+    const token = await res.json();
+    if (!token || !token.access_token) {
+      throw new Error('OAuth service returned empty token');
+    }
+
+    // Step 3: persist to local disk so subsequent calls hit the cache path
+    this._persistToken(token);
+    return token;
+  }
+
+  /**
+   * Write a token to the preferred local path (creates dir if missing).
+   */
+  _persistToken(token) {
+    const paths = getTokenPaths();
+    const primary = paths[0];
+    try {
+      fs.mkdirSync(path.dirname(primary), { recursive: true });
+      fs.writeFileSync(primary, JSON.stringify(token, null, 2));
+    } catch (err) {
+      // Non-fatal: we still return the token in memory
+      process.stderr.write(`[token-manager] Could not persist to ${primary}: ${err.message}\n`);
     }
   }
 
@@ -128,16 +160,10 @@ class TokenManager {
 
     this.refreshPromise = (async () => {
       try {
-        await this._triggerRemoteRefresh();
-        // After refresh, reload from file (server wrote new token)
-        // Give filesystem/sync a moment
-        await new Promise((r) => setTimeout(r, 500));
-        const fresh = this._loadFromFile();
-        if (!fresh) {
-          throw new Error('Token refresh succeeded but no token file found locally. Check sync agent.');
-        }
+        // _triggerRemoteRefresh now returns the fresh token directly AND persists to local disk.
+        const fresh = await this._triggerRemoteRefresh();
         if (!this._isValid(fresh)) {
-          throw new Error(`Token still appears stale after refresh. timestamp=${fresh.timestamp}`);
+          throw new Error(`Token still appears stale after refresh. timestamp=${fresh?.timestamp}`);
         }
         this.cache = fresh;
         return this.cache;
