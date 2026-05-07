@@ -18,8 +18,11 @@ import path from 'node:path';
 import os from 'node:os';
 
 const TOKEN_TTL_MS = 7 * 60 * 60 * 1000; // 7h — refresh safely before GHL's 24h expiry; also matches server threshold
+const LOCATION_TOKEN_RENEW_MARGIN_MS = 60 * 60 * 1000; // refresh 1h before expiry
 const TENANT_ID = process.env.BOBGROW_TENANT || 'bobgrow';
 const OAUTH_SERVICE_URL = process.env.GHL_OAUTH_SERVICE_URL || 'https://oauth.automacao360.com';
+const GHL_BASE_URL = 'https://services.leadconnectorhq.com';
+const GHL_API_VERSION = '2021-07-28';
 
 // Token file locations, in priority order
 function getTokenPaths() {
@@ -45,6 +48,8 @@ class TokenManager {
   constructor() {
     this.cache = null;
     this.refreshPromise = null; // single-flight dedup
+    this.locationCache = new Map();           // locationId -> { access_token, expires_at }
+    this.locationRefreshPromises = new Map(); // locationId -> Promise (single-flight per location)
   }
 
   /**
@@ -184,6 +189,110 @@ class TokenManager {
   }
 
   /**
+   * Check if a cached location token is still valid (with 1h renewal margin).
+   */
+  _isLocationTokenValid(entry) {
+    if (!entry || !entry.access_token || !entry.expires_at) return false;
+    return entry.expires_at - Date.now() > LOCATION_TOKEN_RENEW_MARGIN_MS;
+  }
+
+  /**
+   * Exchange the current Company token for a Location token via
+   * POST https://services.leadconnectorhq.com/oauth/locationToken
+   *
+   * Returns a string (access_token) and caches the full entry per locationId.
+   * Single-flight per locationId. On 401 from the exchange, force-refresh the
+   * Company token and retry once.
+   */
+  async getLocationToken(locationId) {
+    if (!locationId) throw new Error('getLocationToken: locationId is required');
+
+    const cached = this.locationCache.get(locationId);
+    if (this._isLocationTokenValid(cached)) {
+      return cached.access_token;
+    }
+
+    if (this.locationRefreshPromises.has(locationId)) {
+      return this.locationRefreshPromises.get(locationId);
+    }
+
+    const promise = (async () => {
+      try {
+        const exchange = async () => {
+          const company = await this.getToken();
+          if (!company.companyId) {
+            throw new Error('Cannot exchange location token: companyId missing from Company token');
+          }
+          const res = await fetch(`${GHL_BASE_URL}/oauth/locationToken`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${company.access_token}`,
+              Version: GHL_API_VERSION,
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Accept: 'application/json',
+            },
+            body: new URLSearchParams({
+              companyId: company.companyId,
+              locationId,
+            }).toString(),
+          });
+          return res;
+        };
+
+        let res = await exchange();
+
+        // 401 → Company token likely stale; force refresh and retry once
+        if (res.status === 401) {
+          await this.forceRefresh();
+          res = await exchange();
+        }
+
+        if (res.status === 403) {
+          const text = await res.text();
+          throw new Error(
+            `Location token exchange forbidden for ${locationId} (403). ` +
+              `The OAuth app likely lacks scope for this location. ` +
+              `Reauthorize the app and grant access to all locations (or this one). Body: ${text.slice(0, 200)}`
+          );
+        }
+
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(
+            `Location token exchange failed for ${locationId}: ${res.status} ${res.statusText}. Body: ${text.slice(0, 300)}`
+          );
+        }
+
+        const data = await res.json();
+        if (!data || !data.access_token) {
+          throw new Error(`Location token exchange returned empty payload for ${locationId}`);
+        }
+
+        const expires_in = Number(data.expires_in) || 24 * 60 * 60; // default 24h
+        const entry = {
+          access_token: data.access_token,
+          expires_at: Date.now() + expires_in * 1000,
+          locationId,
+        };
+        this.locationCache.set(locationId, entry);
+        return entry.access_token;
+      } finally {
+        this.locationRefreshPromises.delete(locationId);
+      }
+    })();
+
+    this.locationRefreshPromises.set(locationId, promise);
+    return promise;
+  }
+
+  /**
+   * Drop a cached location token (e.g., after a 401 from a location-scoped endpoint).
+   */
+  invalidateLocationToken(locationId) {
+    this.locationCache.delete(locationId);
+  }
+
+  /**
    * Get token status for /ghl-status command.
    */
   getStatus() {
@@ -203,6 +312,7 @@ class TokenManager {
       age_hours: age_h,
       ttl_hours_remaining: ttl_h,
       source: token._source,
+      location_tokens_cached: this.locationCache.size,
     };
   }
 }

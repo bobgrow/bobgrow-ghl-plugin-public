@@ -29,17 +29,20 @@ export const searchOpportunitiesSchema = {
 };
 
 export async function searchOpportunities(args) {
-  return ghl.get('/opportunities/search', args);
+  return ghl.get('/opportunities/search', args, { locationId: args.location_id });
 }
 
 export const getOpportunitySchema = {
   name: 'ghl_get_opportunity',
   description: 'Fetch a single opportunity by ID.',
-  inputSchema: z.object({ opportunityId: z.string() }),
+  inputSchema: z.object({
+    opportunityId: z.string(),
+    locationId: z.string().describe('Location ID owning the opportunity. Required for Location-token auth.'),
+  }),
 };
 
-export async function getOpportunity({ opportunityId }) {
-  return ghl.get(`/opportunities/${opportunityId}`);
+export async function getOpportunity({ opportunityId, locationId }) {
+  return ghl.get(`/opportunities/${opportunityId}`, undefined, { locationId });
 }
 
 export const createOpportunitySchema = {
@@ -59,7 +62,7 @@ export const createOpportunitySchema = {
 };
 
 export async function createOpportunity(args) {
-  return ghl.post('/opportunities/', args);
+  return ghl.post('/opportunities/', args, undefined, { locationId: args.locationId });
 }
 
 export const updateOpportunitySchema = {
@@ -68,6 +71,7 @@ export const updateOpportunitySchema = {
     'Update an opportunity (move stage, change status, update value, reassign). Only provided fields are updated.',
   inputSchema: z.object({
     opportunityId: z.string(),
+    locationId: z.string().describe('Location ID owning the opportunity. Required for Location-token auth.'),
     name: z.string().optional(),
     pipelineStageId: z.string().optional().describe('Move opportunity to this stage.'),
     status: z.enum(['open', 'won', 'lost', 'abandoned']).optional(),
@@ -77,8 +81,8 @@ export const updateOpportunitySchema = {
   }),
 };
 
-export async function updateOpportunity({ opportunityId, ...body }) {
-  return ghl.put(`/opportunities/${opportunityId}`, body);
+export async function updateOpportunity({ opportunityId, locationId, ...body }) {
+  return ghl.put(`/opportunities/${opportunityId}`, body, undefined, { locationId });
 }
 
 export const listPipelinesSchema = {
@@ -88,5 +92,5 @@ export const listPipelinesSchema = {
 };
 
 export async function listPipelines({ locationId }) {
-  return ghl.get('/opportunities/pipelines', { locationId });
+  return ghl.get('/opportunities/pipelines', { locationId }, { locationId });
 }

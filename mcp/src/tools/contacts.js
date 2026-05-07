@@ -30,7 +30,7 @@ export async function searchContacts(args) {
   if (email) q.email = email;
   if (startAfterId) q.startAfterId = startAfterId;
   if (startAfter) q.startAfter = startAfter;
-  return ghl.get('/contacts/', q);
+  return ghl.get('/contacts/', q, { locationId });
 }
 
 export const getContactSchema = {
@@ -38,11 +38,12 @@ export const getContactSchema = {
   description: 'Fetch a single contact by ID, including custom fields and tags.',
   inputSchema: z.object({
     contactId: z.string().describe('The contact ID.'),
+    locationId: z.string().describe('Location ID owning the contact. Required for Location-token auth.'),
   }),
 };
 
-export async function getContact({ contactId }) {
-  return ghl.get(`/contacts/${contactId}`);
+export async function getContact({ contactId, locationId }) {
+  return ghl.get(`/contacts/${contactId}`, undefined, { locationId });
 }
 
 export const createContactSchema = {
@@ -77,7 +78,7 @@ export const createContactSchema = {
 };
 
 export async function createContact(args) {
-  return ghl.post('/contacts/', args);
+  return ghl.post('/contacts/', args, undefined, { locationId: args.locationId });
 }
 
 export const updateContactSchema = {
@@ -85,6 +86,7 @@ export const updateContactSchema = {
   description: 'Update fields on an existing contact. Only provided fields are updated.',
   inputSchema: z.object({
     contactId: z.string(),
+    locationId: z.string().describe('Location ID owning the contact. Required for Location-token auth.'),
     firstName: z.string().optional(),
     lastName: z.string().optional(),
     email: z.string().optional(),
@@ -96,8 +98,8 @@ export const updateContactSchema = {
   }),
 };
 
-export async function updateContact({ contactId, ...body }) {
-  return ghl.put(`/contacts/${contactId}`, body);
+export async function updateContact({ contactId, locationId, ...body }) {
+  return ghl.put(`/contacts/${contactId}`, body, undefined, { locationId });
 }
 
 export const addContactTagsSchema = {
@@ -105,12 +107,13 @@ export const addContactTagsSchema = {
   description: 'Add tags to a contact. Existing tags are preserved.',
   inputSchema: z.object({
     contactId: z.string(),
+    locationId: z.string().describe('Location ID owning the contact. Required for Location-token auth.'),
     tags: z.array(z.string()).min(1),
   }),
 };
 
-export async function addContactTags({ contactId, tags }) {
-  return ghl.post(`/contacts/${contactId}/tags`, { tags });
+export async function addContactTags({ contactId, locationId, tags }) {
+  return ghl.post(`/contacts/${contactId}/tags`, { tags }, undefined, { locationId });
 }
 
 export const removeContactTagsSchema = {
@@ -118,10 +121,11 @@ export const removeContactTagsSchema = {
   description: 'Remove tags from a contact.',
   inputSchema: z.object({
     contactId: z.string(),
+    locationId: z.string().describe('Location ID owning the contact. Required for Location-token auth.'),
     tags: z.array(z.string()).min(1),
   }),
 };
 
-export async function removeContactTags({ contactId, tags }) {
-  return ghl.delete(`/contacts/${contactId}/tags`, { tags: tags.join(',') });
+export async function removeContactTags({ contactId, locationId, tags }) {
+  return ghl.delete(`/contacts/${contactId}/tags`, { tags: tags.join(',') }, { locationId });
 }

@@ -1,6 +1,6 @@
 {
   "name": "bobgrow-ghl",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "BobGrow GHL (GoHighLevel) integration with automatic token refresh. Covers all 148 API scopes.",
   "author": {
     "name": "BobGrow",

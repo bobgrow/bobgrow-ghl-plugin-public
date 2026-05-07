@@ -31,9 +31,12 @@ export class GhlError extends Error {
  * @param {Object} [opts.query] - Query string params
  * @param {Object} [opts.body]  - JSON body (for POST/PUT/PATCH)
  * @param {Object} [opts.headers] - Additional headers
+ * @param {string} [opts.locationId] - If set, exchanges Company token for a Location token
+ *   for this locationId and uses it. Required for location-scoped endpoints
+ *   (/opportunities, /workflows, /calendars, /locations/{id}/*, etc.).
  * @returns {Promise<any>} Parsed JSON response
  */
-export async function ghlRequest({ method = 'GET', path, query, body, headers = {} }) {
+export async function ghlRequest({ method = 'GET', path, query, body, headers = {}, locationId }) {
   if (!path) throw new GhlError('path is required');
 
   const url = path.startsWith('http')
@@ -46,11 +49,19 @@ export async function ghlRequest({ method = 'GET', path, query, body, headers = 
     }
   }
 
-  const doRequest = async (token) => {
+  const getAccessToken = async () => {
+    if (locationId) {
+      return tokenManager.getLocationToken(locationId);
+    }
+    const company = await tokenManager.getToken();
+    return company.access_token;
+  };
+
+  const doRequest = async (accessToken) => {
     const res = await fetch(url.toString(), {
       method,
       headers: {
-        Authorization: `Bearer ${token.access_token}`,
+        Authorization: `Bearer ${accessToken}`,
         Version: GHL_API_VERSION,
         Accept: 'application/json',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -79,14 +90,21 @@ export async function ghlRequest({ method = 'GET', path, query, body, headers = 
   };
 
   // Attempt 1 — with current token
-  let token = await tokenManager.getToken();
+  let accessToken = await getAccessToken();
   try {
-    return await doRequest(token);
+    return await doRequest(accessToken);
   } catch (err) {
-    // Retry once on 401 with a forced refresh
+    // Retry once on 401 with a forced refresh of whichever token was used
     if (err instanceof GhlError && err.status === 401) {
-      token = await tokenManager.forceRefresh();
-      return await doRequest(token);
+      if (locationId) {
+        // Drop the cached location token and re-exchange
+        tokenManager.invalidateLocationToken(locationId);
+        accessToken = await tokenManager.getLocationToken(locationId);
+      } else {
+        const fresh = await tokenManager.forceRefresh();
+        accessToken = fresh.access_token;
+      }
+      return await doRequest(accessToken);
     }
     throw err;
   }
@@ -94,17 +112,50 @@ export async function ghlRequest({ method = 'GET', path, query, body, headers = 
 
 /**
  * Convenience wrappers for common methods.
+ *
+ * Each wrapper accepts an optional `opts` object as the last argument:
+ *   ghl.get(path, query, { locationId, headers })
+ *   ghl.post(path, body, query, { locationId, headers })
+ *
+ * Older 3-arg call style (path, query|body, headers-as-plain-object) still works
+ * for backward compatibility — if the last arg has a `locationId` or `headers`
+ * key it's treated as `opts`, otherwise it's treated as plain headers.
  */
+function normalizeOpts(maybeOpts) {
+  if (!maybeOpts) return { locationId: undefined, headers: undefined };
+  if (typeof maybeOpts === 'object' && (maybeOpts.locationId !== undefined || maybeOpts.headers !== undefined)) {
+    return { locationId: maybeOpts.locationId, headers: maybeOpts.headers };
+  }
+  // Treat as plain headers object (legacy)
+  return { locationId: undefined, headers: maybeOpts };
+}
+
 export const ghl = {
-  get:    (path, query, headers)         => ghlRequest({ method: 'GET',    path, query, headers }),
-  post:   (path, body, query, headers)   => ghlRequest({ method: 'POST',   path, body, query, headers }),
-  put:    (path, body, query, headers)   => ghlRequest({ method: 'PUT',    path, body, query, headers }),
-  patch:  (path, body, query, headers)   => ghlRequest({ method: 'PATCH',  path, body, query, headers }),
-  delete: (path, query, headers)         => ghlRequest({ method: 'DELETE', path, query, headers }),
+  get: (path, query, opts) => {
+    const { locationId, headers } = normalizeOpts(opts);
+    return ghlRequest({ method: 'GET', path, query, headers, locationId });
+  },
+  post: (path, body, query, opts) => {
+    const { locationId, headers } = normalizeOpts(opts);
+    return ghlRequest({ method: 'POST', path, body, query, headers, locationId });
+  },
+  put: (path, body, query, opts) => {
+    const { locationId, headers } = normalizeOpts(opts);
+    return ghlRequest({ method: 'PUT', path, body, query, headers, locationId });
+  },
+  patch: (path, body, query, opts) => {
+    const { locationId, headers } = normalizeOpts(opts);
+    return ghlRequest({ method: 'PATCH', path, body, query, headers, locationId });
+  },
+  delete: (path, query, opts) => {
+    const { locationId, headers } = normalizeOpts(opts);
+    return ghlRequest({ method: 'DELETE', path, query, headers, locationId });
+  },
 };
 
 /**
- * Helper: get active token (for location-scoped operations).
+ * Helper: get active Company token. For location-scoped operations call
+ * tokenManager.getLocationToken(locationId) directly.
  */
 export async function getActiveToken() {
   return tokenManager.getToken();

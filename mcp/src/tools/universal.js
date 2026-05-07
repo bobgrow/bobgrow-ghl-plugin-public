@@ -15,6 +15,8 @@ export const ghlApiCallSchema = {
     '(1) GET /contacts/ with query {locationId, query, limit} to search contacts. ' +
     '(2) POST /conversations/messages with body {type, message, contactId} to send SMS. ' +
     '(3) GET /locations/{locationId}/customFields to list custom fields. ' +
+    'Pass `locationId` to use a Location token (required for sub-account scoped endpoints ' +
+    'like /opportunities, /workflows, /calendars, /locations/{id}/*). Omit for Company-scoped calls. ' +
     'Token refresh is automatic. On 401 the call is retried once with a fresh token. ' +
     'Always check the GHL API reference (https://highlevel.stoplight.io/docs/integrations) for exact paths and schemas.',
   inputSchema: z.object({
@@ -40,12 +42,19 @@ export const ghlApiCallSchema = {
       .record(z.string())
       .optional()
       .describe('Additional headers. Authorization and Version are set automatically.'),
+    locationId: z
+      .string()
+      .optional()
+      .describe(
+        'If set, exchanges the Company token for a Location token for this locationId and uses it. ' +
+          'Required for any endpoint scoped to a sub-account.'
+      ),
   }),
 };
 
-export async function ghlApiCall({ method = 'GET', path, query, body, headers }) {
+export async function ghlApiCall({ method = 'GET', path, query, body, headers, locationId }) {
   try {
-    const result = await ghlRequest({ method, path, query, body, headers });
+    const result = await ghlRequest({ method, path, query, body, headers, locationId });
     return {
       ok: true,
       data: result,

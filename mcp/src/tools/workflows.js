@@ -12,7 +12,7 @@ export const listWorkflowsSchema = {
 };
 
 export async function listWorkflows({ locationId }) {
-  return ghl.get('/workflows/', { locationId });
+  return ghl.get('/workflows/', { locationId }, { locationId });
 }
 
 export const addContactToWorkflowSchema = {
@@ -21,24 +21,29 @@ export const addContactToWorkflowSchema = {
   inputSchema: z.object({
     contactId: z.string(),
     workflowId: z.string(),
+    locationId: z.string().describe('Location ID where the contact lives. Required for Location-token auth.'),
     eventStartTime: z.string().optional().describe('ISO datetime. Defaults to now.'),
   }),
 };
 
-export async function addContactToWorkflow({ contactId, workflowId, eventStartTime }) {
+export async function addContactToWorkflow({ contactId, workflowId, locationId, eventStartTime }) {
   const body = {};
   if (eventStartTime) body.eventStartTime = eventStartTime;
-  return ghl.post(`/contacts/${contactId}/workflow/${workflowId}`, body);
+  return ghl.post(`/contacts/${contactId}/workflow/${workflowId}`, body, undefined, { locationId });
 }
 
 export const removeContactFromWorkflowSchema = {
   name: 'ghl_remove_contact_from_workflow',
   description: 'Remove a contact from a workflow.',
-  inputSchema: z.object({ contactId: z.string(), workflowId: z.string() }),
+  inputSchema: z.object({
+    contactId: z.string(),
+    workflowId: z.string(),
+    locationId: z.string().describe('Location ID where the contact lives. Required for Location-token auth.'),
+  }),
 };
 
-export async function removeContactFromWorkflow({ contactId, workflowId }) {
-  return ghl.delete(`/contacts/${contactId}/workflow/${workflowId}`);
+export async function removeContactFromWorkflow({ contactId, workflowId, locationId }) {
+  return ghl.delete(`/contacts/${contactId}/workflow/${workflowId}`, undefined, { locationId });
 }
 
 // ---------- Location utilities (tags, custom fields, custom values) ----------
@@ -50,7 +55,7 @@ export const listLocationTagsSchema = {
 };
 
 export async function listLocationTags({ locationId }) {
-  return ghl.get(`/locations/${locationId}/tags`);
+  return ghl.get(`/locations/${locationId}/tags`, undefined, { locationId });
 }
 
 export const listCustomFieldsSchema = {
@@ -64,7 +69,7 @@ export const listCustomFieldsSchema = {
 };
 
 export async function listCustomFields({ locationId, model }) {
-  return ghl.get(`/locations/${locationId}/customFields`, { model });
+  return ghl.get(`/locations/${locationId}/customFields`, { model }, { locationId });
 }
 
 export const listCustomValuesSchema = {
@@ -74,7 +79,7 @@ export const listCustomValuesSchema = {
 };
 
 export async function listCustomValues({ locationId }) {
-  return ghl.get(`/locations/${locationId}/customValues`);
+  return ghl.get(`/locations/${locationId}/customValues`, undefined, { locationId });
 }
 
 export const listUsersSchema = {
@@ -84,5 +89,5 @@ export const listUsersSchema = {
 };
 
 export async function listUsers({ locationId }) {
-  return ghl.get('/users/', { locationId });
+  return ghl.get('/users/', { locationId }, { locationId });
 }

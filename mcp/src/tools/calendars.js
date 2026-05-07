@@ -13,7 +13,7 @@ export const listCalendarsSchema = {
 };
 
 export async function listCalendars(args) {
-  return ghl.get('/calendars/', args);
+  return ghl.get('/calendars/', args, { locationId: args.locationId });
 }
 
 export const getFreeSlotsSchema = {
@@ -21,6 +21,7 @@ export const getFreeSlotsSchema = {
   description: 'Get available time slots for a calendar within a date range.',
   inputSchema: z.object({
     calendarId: z.string(),
+    locationId: z.string().describe('Location ID owning the calendar. Required for Location-token auth.'),
     startDate: z.number().describe('Start date as Unix timestamp (ms).'),
     endDate: z.number().describe('End date as Unix timestamp (ms).'),
     timezone: z.string().optional().describe('IANA tz (e.g., "America/Sao_Paulo").'),
@@ -28,8 +29,8 @@ export const getFreeSlotsSchema = {
   }),
 };
 
-export async function getFreeSlots({ calendarId, ...query }) {
-  return ghl.get(`/calendars/${calendarId}/free-slots`, query);
+export async function getFreeSlots({ calendarId, locationId, ...query }) {
+  return ghl.get(`/calendars/${calendarId}/free-slots`, query, { locationId });
 }
 
 export const createAppointmentSchema = {
@@ -50,7 +51,7 @@ export const createAppointmentSchema = {
 };
 
 export async function createAppointment(args) {
-  return ghl.post('/calendars/events/appointments', args);
+  return ghl.post('/calendars/events/appointments', args, undefined, { locationId: args.locationId });
 }
 
 export const getCalendarEventsSchema = {
@@ -66,5 +67,5 @@ export const getCalendarEventsSchema = {
 };
 
 export async function getCalendarEvents(args) {
-  return ghl.get('/calendars/events', args);
+  return ghl.get('/calendars/events', args, { locationId: args.locationId });
 }

@@ -21,7 +21,7 @@ export const searchConversationsSchema = {
 };
 
 export async function searchConversations(args) {
-  return ghl.get('/conversations/search', args);
+  return ghl.get('/conversations/search', args, { locationId: args.locationId });
 }
 
 export const getMessagesSchema = {
@@ -29,6 +29,7 @@ export const getMessagesSchema = {
   description: 'Get messages from a conversation.',
   inputSchema: z.object({
     conversationId: z.string(),
+    locationId: z.string().describe('Location ID owning the conversation. Required for Location-token auth.'),
     limit: z.number().int().min(1).max(100).default(20),
     lastMessageId: z.string().optional().describe('Pagination cursor.'),
     type: z
@@ -37,8 +38,8 @@ export const getMessagesSchema = {
   }),
 };
 
-export async function getMessages({ conversationId, ...query }) {
-  return ghl.get(`/conversations/${conversationId}/messages`, query);
+export async function getMessages({ conversationId, locationId, ...query }) {
+  return ghl.get(`/conversations/${conversationId}/messages`, query, { locationId });
 }
 
 export const sendMessageSchema = {
@@ -51,6 +52,7 @@ export const sendMessageSchema = {
       .enum(['SMS', 'Email', 'WhatsApp', 'IG', 'FB', 'Custom', 'Live_Chat'])
       .describe('Message channel.'),
     contactId: z.string(),
+    locationId: z.string().describe('Location ID owning the contact/conversation. Required for Location-token auth.'),
     message: z.string().optional().describe('Text body. Required unless using `html` for Email.'),
     html: z.string().optional().describe('HTML body (Email only).'),
     subject: z.string().optional().describe('Subject (Email only).'),
@@ -64,7 +66,8 @@ export const sendMessageSchema = {
 };
 
 export async function sendMessage(args) {
-  return ghl.post('/conversations/messages', args);
+  const { locationId, ...body } = args;
+  return ghl.post('/conversations/messages', body, undefined, { locationId });
 }
 
 export const createConversationSchema = {
@@ -77,5 +80,5 @@ export const createConversationSchema = {
 };
 
 export async function createConversation(args) {
-  return ghl.post('/conversations/', args);
+  return ghl.post('/conversations/', args, undefined, { locationId: args.locationId });
 }
